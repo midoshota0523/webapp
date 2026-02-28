@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>埼玉・東京 私立中学校検索ツール</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        h1 { text-align: center; color: #2c3e50; }
+        
+        /* 検索・絞り込みエリア */
+        .controls { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
+        .search-row { margin-bottom: 15px; }
+        input[type="text"] { padding: 10px; width: 80%; max-width: 400px; border: 1px solid #ddd; border-radius: 4px; }
+        select { padding: 10px; margin: 5px; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
+
+        /* 学校リストエリア */
+        .school-list { list-style: none; padding: 0; }
+        .school-item { background: white; margin: 10px 0; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); transition: transform 0.2s; border-left: 5px solid #bdc3c7; }
+        .school-item.saitama { border-left-color: #2ecc71; } /* 埼玉は緑 */
+        .school-item.tokyo { border-left-color: #3498db; } /* 東京は青 */
+        .school-item:hover { transform: translateY(-3px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .school-name-wrapper { cursor: pointer; }
+        .school-name { font-weight: bold; font-size: 1.2em; color: #333; margin: 0; display: flex; justify-content: space-between; align-items: center; }
+        .pref-tag { font-size: 0.7em; background: #eee; padding: 2px 6px; border-radius: 4px; color: #7f8c8d; margin-left: 10px; }
+        
+        .school-details { display: none; margin-top: 15px; padding-top: 15px; border-top: 1px solid #eee; }
+        .school-item.active .school-details { display: block; }
+        
+        .info-tag { display: inline-block; background: #fdf2e9; color: #e67e22; padding: 5px 10px; border-radius: 4px; font-size: 0.85em; margin-right: 5px; margin-bottom: 5px; }
+        .description { font-size: 0.9em; color: #555; margin: 10px 0; }
+        .link-button { display: inline-block; color: #fff; background-color: #27ae60; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-weight: bold; font-size: 0.9em; margin-top: 10px; margin-right: 10px; }
+        .link-button.map { background-color: #3498db; }
+        .link-button:hover { opacity: 0.8; }
+    </style>
+</head>
+<body>
+
+    <h1>私立中学校検索ツール</h1>
+
+    <div class="controls">
+        <div class="search-row">
+            <input type="text" id="searchInput" placeholder="学校名で検索..." onkeyup="applyFilters()">
+        </div>
+        <div class="search-row">
+            <select id="prefFilter" onchange="applyFilters()">
+                <option value="all">すべてのエリア</option>
+                <option value="埼玉">埼玉県</option>
+                <option value="東京">東京都</option>
+            </select>
+            <select id="genderFilter" onchange="applyFilters()">
+                <option value="all">共学・別学すべて</option>
+                <option value="男子">男子校</option>
+                <option value="女子">女子校</option>
+                <option value="共学">共学校</option>
+            </select>
+            <select id="sortSelect" onchange="applyFilters()">
+                <option value="name">五十音順</option>
+                <option value="deviation">偏差値順（高→低）</option>
+                <option value="distance">大宮駅からの距離順</option>
+            </select>
+        </div>
+    </div>
+
+    <ul class="school-list" id="schoolList">
+        </ul>
+
+    <script>
+        // 調査データ
+        const schools = [
+            // 埼玉
+            { name: "栄東中学校", pref: "埼玉", gender: "共学", url: "https://www.sakaehigashi.ed.jp/", deviation: 69, distance: 15, desc: "「人間教育」と「進学教育」の両立を目指す。高い進学実績と充実したICT環境。" },
+            { name: "立教新座中学校", pref: "埼玉", gender: "男子", url: "https://niiza.rikkyo.ac.jp/", deviation: 64, distance: 35, desc: "立教大学への推薦制度を基盤としつつ、自主的な学習力を養う。" },
+            { name: "大宮開成中学校", pref: "埼玉", gender: "共学", url: "https://www.omiyakaisei.jp/", deviation: 62, distance: 15, desc: "「愛・知・和」の精神のもと、難関大学進学を目指す。丁寧な指導。" },
+            { name: "浦和明の星女子中学校", pref: "埼玉", gender: "女子", url: "https://www.urawa-akenohoshi.ed.jp/", deviation: 67, distance: 30, desc: "カトリック精神に基づく女子教育。落ち着いた環境で、知性と豊かな心を育てる。" },
+            { name: "城北埼玉中学校", pref: "埼玉", gender: "男子", url: "https://www.johokusaitama.ac.jp/", deviation: 57, distance: 45, desc: "「質実剛健」の校風で男子の育成に力を入れる。文武両道。" },
+            { name: "開智中学校（埼玉）", pref: "埼玉", gender: "共学", url: "https://www.kaichi.ed.jp/", deviation: 63, distance: 25, desc: "探究学習に力を入れ、自ら考える力を養う。" },
+            { name: "城西大学付属城西中学校", pref: "埼玉", gender: "共学", url: "https://josai.ed.jp/", deviation: 52, distance: 40, desc: "グローバル社会で活躍できる人材を育成。城西大学との連携教育。" },
+            { name: "西武学園文理中学校", pref: "埼玉", gender: "共学", url: "https://www.bunri-s.ed.jp/", deviation: 58, distance: 40, desc: "英語教育と理数教育に力を入れ、国際的な視野を持つ人材を育成。" },
+            { name: "埼玉栄中学校", pref: "埼玉", gender: "共学", url: "https://www.saitamasakae.ed.jp/", deviation: 51, distance: 15, desc: "スポーツと勉強の両立を目指す。「栄」の精神。" },
+            { name: "狭山ヶ丘高等学校付属中学校", pref: "埼玉", gender: "共学", url: "https://www.sayamagaoka.ed.jp/", deviation: 48, distance: 50, desc: "高い学力と豊かな人間性を育てる。きめ細やかな指導。" },
+            { name: "淑徳与野中学校", pref: "埼玉", gender: "女子", url: "https://www.shukutoku.yono.saitama.jp/", deviation: 63, distance: 10, desc: "仏教精神に基づく女子教育。難関大学進学を目指すカリキュラム。" },
+            { name: "星野学園中学校", pref: "埼玉", gender: "共学", url: "https://www.hoshino.ed.jp/", deviation: 54, distance: 40, desc: "伝統ある校風の中で、礼儀と学力を育てる。女子部と共学部。" },
+            { name: "開智未来中学校", pref: "埼玉", gender: "共学", url: "https://future.kaichi.ed.jp/", deviation: 57, distance: 50, desc: "探究心と創造力を養う教育。国際的な視野を持った人材の育成。" },
+            { name: "獨協埼玉中学校", pref: "埼玉", gender: "共学", url: "https://www.dokkyo-saitama.ed.jp/", deviation: 55, distance: 35, desc: "獨協大学との連携を生かした教育。自律心と創造性を育む。" },
+            { name: "春日部共栄中学校", pref: "埼玉", gender: "共学", url: "https://www.k-kyoei.ed.jp/", deviation: 55, distance: 30, desc: "勉強と部活動の文武両道。きめ細やかな指導体制。" },
+            { name: "東京農業大学第三高等学校附属中学校", pref: "埼玉", gender: "共学", url: "https://www.nodai3-jh.ed.jp/", deviation: 49, distance: 35, desc: "自然環境を生かした教育。豊かな人間性と高い学力を養う。" },
+            { name: "昌平中学校", pref: "埼玉", gender: "共学", url: "https://www.shohei.ed.jp/", deviation: 49, distance: 40, desc: "個性を尊重し、自主性を育てる教育。ICT活用。" },
+            { name: "浦和実業学園中学校", pref: "埼玉", gender: "共学", url: "http://www.urajitsu.ed.jp/jh/", deviation: 53, distance: 20, desc: "「誠実・明朗・実践」の校訓。多様な進路をサポート。" },
+            { name: "青山学院大学系属 浦和ルーテル学院中学校", pref: "埼玉", gender: "共学", url: "https://www.ul.aoyama.ed.jp/", deviation: 56, distance: 25, desc: "キリスト教精神に基づく教育。豊かな人間性を養う。" },
+            { name: "聖望学園中学校", pref: "埼玉", gender: "共学", url: "https://www.seibogakuen.ed.jp/", deviation: 45, distance: 40, desc: "キリスト教精神に基づく温かい校風。一人ひとりの可能性を伸ばす。" },
+            { name: "大妻嵐山中学校", pref: "埼玉", gender: "女子", url: "https://www.otsuma-ranzan.ed.jp/", deviation: 44, distance: 60, desc: "女子教育の伝統を受け継ぎ、豊かな教養を養う。自律した女性を育成。" },
+            { name: "本庄東高等学校附属中学校", pref: "埼玉", gender: "共学", url: "https://www.honjo-higashi.ed.jp/", deviation: 54, distance: 60, desc: "高い学力と志を養う教育。きめ細やかな進路指導。" },
+            { name: "西武台新座中学校", pref: "埼玉", gender: "共学", url: "https://www.seibudai.ed.jp/", deviation: 44, distance: 30, desc: "文武両道を掲げ、豊かな人間性を育てる。ICT教育。" },
+            { name: "細田学園中学校", pref: "埼玉", gender: "共学", url: "https://www.hosodagakuen.jp/", deviation: 44, distance: 20, desc: "「一生懸命がカッコいい」を合言葉に、勉強も部活も全力を尽くす。" },
+            { name: "本庄第一中学校", pref: "埼玉", gender: "共学", url: "https://www.hon1.ed.jp/", deviation: 42, distance: 60, desc: "個性を伸ばし、自己実現を目指す。豊かな自然環境。" },
+            // 東京
+            { name: "開成中学校", pref: "東京", gender: "男子", url: "https://kaiseigakuen.jp/", deviation: 72, distance: 40, desc: "日本を代表する名門男子校。自主自律を重んじる。" },
+            { name: "麻布中学校", pref: "東京", gender: "男子", url: "https://www.azabu-jh.ed.jp/", deviation: 70, distance: 40, desc: "自由な校風で、高い知性と自主性を育む。" },
+            { name: "桜蔭中学校", pref: "東京", gender: "女子", url: "https://www.oin.ed.jp/", deviation: 71, distance: 35, desc: "女子教育の最高峰。高い学力と豊かな人間性を育む。" },
+            { name: "女子学院中学校", pref: "東京", gender: "女子", url: "https://www.joshigakuin.ed.jp/", deviation: 70, distance: 35, desc: "キリスト教精神に基づき、自由な校風で個性を伸ばす。" },
+            { name: "駒場東邦中学校", pref: "東京", gender: "男子", url: "https://www.komabatoho.ed.jp/", deviation: 69, distance: 45, desc: "高い学力を育む男子校。国際的な視野を持つ人材を育成。" },
+            { name: "武蔵中学校", pref: "東京", gender: "男子", url: "https://www.musashi.ed.jp/", deviation: 67, distance: 45, desc: "「自ら調べ、自ら考える」教育を実践。深い教養。" },
+            { name: "渋谷教育学園渋谷中学校", pref: "東京", gender: "共学", url: "https://shibuya.ed.jp/", deviation: 69, distance: 40, desc: "「自調自考」の精神のもと、国際的な視野を養う。" },
+            { name: "早稲田中学校", pref: "東京", gender: "男子", url: "https://www.waseda-h.ed.jp/", deviation: 68, distance: 35, desc: "早稲田大学への推薦枠を多く持つ男子校。自主性。" },
+            { name: "海城中学校", pref: "東京", gender: "男子", url: "https://www.kaijo.ed.jp/", deviation: 68, distance: 35, desc: "新しい紳士を育成する男子校。探究的な授業。" },
+            { name: "聖光学院中学校", pref: "東京", gender: "男子", url: "https://www.seiko.ac.jp/", deviation: 71, distance: 50, desc: "カトリック精神に基づき、高い倫理観と学力を養う。" },
+            { name: "豊島岡女子学園中学校", pref: "東京", gender: "女子", url: "https://www.toshimagaoka.ed.jp/", deviation: 68, distance: 30, desc: "高い学力と「道徳」を重んじる女子校。" },
+            { name: "雙葉中学校", pref: "東京", gender: "女子", url: "https://www.futabagakuen.ed.jp/", deviation: 69, distance: 40, desc: "カトリック精神に基づく女子校。高い知性。" },
+            { name: "慶應義塾中等部", pref: "東京", gender: "共学", url: "https://www.cg.keio.ac.jp/", deviation: 69, distance: 45, desc: "「独立自尊」の精神。幅広い教養と高い知性。" },
+            { name: "早稲田実業学校中等部", pref: "東京", gender: "共学", url: "https://www.wasedajitsugyo.ed.jp/", deviation: 67, distance: 50, desc: "「文武両道」を掲げ、早稲田大学への推薦枠を持つ。" },
+            { name: "青山学院中等部", pref: "東京", gender: "共学", url: "https://www.aoyama.ed.jp/", deviation: 65, distance: 45, desc: "キリスト教精神に基づき、国際的な視野と高い教養。" },
+            { name: "学習院女子中等科", pref: "東京", gender: "女子", url: "https://www.gakushuin.ac.jp/girl/", deviation: 61, distance: 35, desc: "豊かな教養と知性を育む女子校。伝統を重んじる。" },
+            { name: "本郷中学校", pref: "東京", gender: "男子", url: "https://www.hongo.ed.jp/", deviation: 63, distance: 35, desc: "「強健・厳格・勤勉」の精神。充実した部活動。" },
+            { name: "芝中学校", pref: "東京", gender: "男子", url: "https://www.shiba.ed.jp/", deviation: 64, distance: 40, desc: "「遵法自治」を重んじる男子校。自由で温かい校風。" },
+            { name: "城北中学校", pref: "東京", gender: "男子", url: "https://www.johoku.ac.jp/", deviation: 64, distance: 35, desc: "「質実剛健」の精神。高い学力と人間力。" },
+            { name: "鷗友学園女子中学校", pref: "東京", gender: "女子", url: "https://www.ohyu.ed.jp/", deviation: 65, distance: 45, desc: "探究学習に力を入れる女子校。国際的な視野。" },
+            { name: "吉祥女子中学校", pref: "東京", gender: "女子", url: "https://www.kichijo-joshi.ed.jp/", deviation: 66, distance: 40, desc: "高い学力と豊かな人間性を育む女子校。" },
+            { name: "大妻中学校", pref: "東京", gender: "女子", url: "https://www.otsuma.ed.jp/", deviation: 62, distance: 35, desc: "女子教育の伝統ある校風。丁寧な指導。" },
+            { name: "共立女子中学校", pref: "東京", gender: "女子", url: "https://www.kyoritsu-wu.ac.jp/", deviation: 59, distance: 35, desc: "伝統ある女子校。豊かな教養と実践的な力。" },
+            { name: "品川女子学院中等部", pref: "東京", gender: "女子", url: "https://www.shinagawajoshigakuin.jp/", deviation: 61, distance: 40, desc: "「企業連携」など探究学習に力を入れる女子校。" },
+            { name: "田園調布学園中等部", pref: "東京", gender: "女子", url: "https://www.chofu.ed.jp/", deviation: 61, distance: 50, desc: "「自主自律」の精神。温かい校風。" },
+            { name: "立教女学院中学校", pref: "東京", gender: "女子", url: "https://www.rikkyo-joshi.ac.jp/", deviation: 63, distance: 35, desc: "キリスト教精神に基づく女子校。立教大学への推薦。" },
+            { name: "学習院中等科", pref: "東京", gender: "男子", url: "https://www.gakushuin.ac.jp/boys/", deviation: 59, distance: 35, desc: "伝統ある男子校。自律したリーダーを育成。" },
+            { name: "成蹊中学校", pref: "東京", gender: "共学", url: "https://www.seikei.ed.jp/", deviation: 59, distance: 40, desc: "「個性の尊重」を重んじる共学校。深い教養。" },
+            { name: "武蔵野大学附属千代田高等学院・中学校", pref: "東京", gender: "女子", url: "https://www.chiyoda.ed.jp/", deviation: 54, distance: 35, desc: "仏教精神に基づく教育。探究学習やグローバル教育。" },
+            { name: "広尾学園中学校", pref: "東京", gender: "共学", url: "https://www.hiroogakuen.ed.jp/", deviation: 65, distance: 35, desc: "先端的なICT教育と国際教育が特徴。進化し続ける学校。" }
+        ];
+
+        // 絞り込みと並び替えを統合的に適用する関数
+        function applyFilters() {
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            const pref = document.getElementById('prefFilter').value;
+            const gender = document.getElementById('genderFilter').value;
+            const sortBy = document.getElementById('sortSelect').value;
+
+            // 1. フィルター適用
+            let filteredSchools = schools.filter(school => {
+                const matchesQuery = school.name.toLowerCase().includes(query);
+                const matchesPref = (pref === 'all' || school.pref === pref);
+                const matchesGender = (gender === 'all' || school.gender === gender);
+                return matchesQuery && matchesPref && matchesGender;
+            });
+
+            // 2. 並び替え適用
+            if (sortBy === 'name') {
+                filteredSchools.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+            } else if (sortBy === 'deviation') {
+                filteredSchools.sort((a, b) => b.deviation - a.deviation);
+            } else if (sortBy === 'distance') {
+                filteredSchools.sort((a, b) => a.distance - b.distance);
+            }
+
+            // 3. 描画
+            renderList(filteredSchools);
+        }
+
+        // リスト描画関数
+        function renderList(data) {
+            const list = document.getElementById('schoolList');
+            list.innerHTML = '';
+            
+            if (data.length === 0) {
+                list.innerHTML = '<li style="text-align:center; padding:20px; color:#999;">該当する学校が見つかりませんでした。</li>';
+                return;
+            }
+
+            data.forEach(school => {
+                const li = document.createElement('li');
+                li.className = `school-item ${school.pref === '埼玉' ? 'saitama' : 'tokyo'}`;
+                li.innerHTML = `
+                    <div class="school-name-wrapper" onclick="toggleDetails(this)">
+                        <div class="school-name">
+                            ${school.name}
+                            <span class="pref-tag">${school.pref} / ${school.gender}</span>
+                        </div>
+                    </div>
+                    <div class="school-details">
+                        <span class="info-tag">偏差値: ${school.deviation}</span>
+                        <span class="info-tag">大宮駅から約${school.distance}分</span>
+                        <p class="description">${school.desc}</p>
+                        <a href="${school.url}" target="_blank" rel="noopener noreferrer" class="link-button">ホームページを見る →</a>
+                        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.name)}" target="_blank" rel="noopener noreferrer" class="link-button map">マップを表示 →</a>
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        // 詳細のトグル
+        function toggleDetails(element) {
+            element.parentElement.classList.toggle('active');
+        }
+
+        // 初期表示
+        applyFilters();
+    </script>
+</body>
+</html>
